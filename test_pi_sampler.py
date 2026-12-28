@@ -22,3 +22,18 @@ def test_snapshot(tmp_path):
     )
     (proc / "cpu.stat").write_text("usage_usec 125")
     assert snapshot(tmp_path, group=proc)["group_cpu_us"] == 125
+
+
+def test_rss_fallback(tmp_path):
+    from pi_sampler import direct_rss
+
+    pid = tmp_path / "proc" / "13"
+    pid.mkdir(parents=True)
+    (pid / "status").write_text("VmRSS: 512 kB\n")
+    members = tmp_path / "cgroup.procs"
+    members.write_text("13\n")
+    assert direct_rss(tmp_path, tmp_path) == 512
+    members.write_text("13\n14\n")
+    assert direct_rss(tmp_path, tmp_path) is None
+    members.write_text("13\n" * 129)
+    assert direct_rss(tmp_path, tmp_path) is None

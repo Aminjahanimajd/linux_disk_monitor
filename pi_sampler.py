@@ -22,6 +22,25 @@ def number(path):
         return None
 
 
+def direct_rss(root, group):
+    """Bounded estimate for direct members only, excluding nested groups."""
+    total = 0
+    try:
+        with (group / "cgroup.procs").open() as pids:
+            for index, line in enumerate(pids):
+                pid = line.strip()
+                if index >= 128 or not pid.isdecimal():
+                    return None
+                status = (root / "proc" / pid / "status").read_text()
+                rss = next(
+                    row for row in status.splitlines() if row.startswith("VmRSS:")
+                )
+                total += int(rss.split()[1])
+    except (OSError, StopIteration, ValueError, IndexError):
+        return None
+    return total
+
+
 def snapshot(root=Path("/"), interface="wlan0", group=None):
     proc = root / "proc"
     sys = root / "sys"
@@ -52,6 +71,9 @@ def snapshot(root=Path("/"), interface="wlan0", group=None):
             else None
         )
         values["group_memory_bytes"] = number(group / "memory.current")
+        values["direct_process_rss_kib"] = (
+            direct_rss(root, group) if values["group_memory_bytes"] is None else None
+        )
     return values
 
 
