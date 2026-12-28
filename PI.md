@@ -6,3 +6,19 @@ On Linux run `python3 pi_sampler.py --seconds 60 --period 1 --interface wlan0 > 
 For a computer with a trusted SSH config alias and key-based login, run `python pi_capture.py run.jsonl --host pi-a --seconds 60 --period 1`. The client streams pi_sampler.py through SSH to Python 3 on the device and preserves both the raw JSONL and a CSV export. Omit --host for local Linux sampling. Existing outputs are never overwritten. An interrupted or invalid stream remains available for diagnosis without a successful CSV export.
 
 To reproduce the paired workload, copy pi_sampler.py and pi_benchmark.py into a fresh directory on each Pi. From that directory run `python3 pi_benchmark.py > mon.log`. Keep other workload, power, network and cooling conditions fixed. Archive mon.log and all sample-*.jsonl files under separate a/ and b/ directories, then run `python pi_report.py collected/ summary.csv` from this repository. Validation rejects incomplete conditions, missing samples relative to the run record, counter errors and active firmware warnings. Review missed sampling deadlines separately. Use the same architecture and Python version before comparing costs.
+
+## Two Raspberry Pi 4 boards · 28 December 2026
+
+**Use one second as the starting interval for this workload.** It sampled about ten times less data than the 100 ms setting while retaining more temporal detail than five seconds. This is a practical default for trend monitoring. Subsecond faults require a faster trace or event instrumentation.
+
+The [40-run summary](observer.csv) and [1,240 timestamped samples](observer-samples.csv) cover two 4 GB ARM64 boards running Debian 13 and Python 3.13.5. Each completed five shuffled blocks (seed 2812) with sampling disabled and at three intervals. The same 10-second single-worker digest workload ran in each trial. The sampler ran for 11 seconds to span the workload. The previous pilot overlapped package staging and was excluded in full. No files were transferred to or from the boards during this repeat.
+
+| Interval | Median process CPU seconds | Median output bytes | Median paired work rate change | Observed range |
+|---|---:|---:|---:|---:|
+| 100 ms | 0.232 | 37,977.5 | +0.049% | −0.119% to +0.658% |
+| 1 s | 0.117 | 3,908 | +0.312% | −0.059% to +0.633% |
+| 5 s | 0.107 | 1,150.5 | +0.274% | −0.083% to +0.344% |
+
+Each row summarizes ten board-block pairs. Rate is 64 KiB operations per second. The paired change compares a run to the disabled condition in its own block. All ranges include positive and negative changes. This pilot does not establish a speedup or a zero overhead bound. Process CPU includes startup and excludes child processes. Median peak sampler RSS was 16,832 KiB in each enabled condition. The maximum sampled temperature was 63.783 °C. Both boards reported 0xe0000 at the endpoints, with historical flags set and no active low-bit warning. Endpoint readings cannot rule out every transient event.
+
+No whole sampling periods were missed. This metric cannot detect all sub-period jitter. An 11-second observation at five-second spacing includes samples near 0, 5 and 10 seconds. The output-size figures describe the raw JSONL streams, including their end marker. The published sample table omits host identifiers, network totals and wall-clock timestamps. The workload used one worker with other cores available. Re-test on saturated hosts before choosing a production interval.
