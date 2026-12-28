@@ -69,7 +69,8 @@ def main():
                         peak_kib=max(
                             (r["observer_peak_kib"] for r in rows[:-1]), default=0
                         ),
-                        missed=sum(r["missed"] for r in rows[:-1]),
+                        missed=sum(r["missed"] for r in rows[:-1])
+                        + (rows[-1].get("missed_tail", 0) if rows else 0),
                         samples=max(0, len(rows) - 1),
                         size=path.stat().st_size,
                     )

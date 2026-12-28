@@ -26,3 +26,9 @@ No whole sampling periods were missed. This metric cannot detect all sub-period 
 ### Memory counters on the tested boards
 
 Both Pi kernels exposed cgroup v2 CPU accounting but no memory controller. With --group the sampler keeps group_memory_bytes null when memory.current is unavailable. The separate direct_process_rss_kib estimate sums VmRSS for at most 128 direct group members and returns null for incomplete snapshots. Shared pages can be counted more than once, nested groups are excluded, and membership can change while sampling. Do not substitute this estimate for enforced container memory. Three additional live samples per board verified fallback availability, CPU accounting, host memory, temperature and interface counters. The workload benchmark used host counters only and preceded the optional fallback.
+
+### Capture integrity
+
+The sampler tracks integer schedule slots, reports total scheduled slots and missed tail slots in the final record, and disconnects CPU deltas across boot identities. A change in the boot token invalidates a continuous capture. Historical streams without slot totals remain readable. The 11-second benchmark report checks expected slot counts independently of the CSV.
+
+The CSV converter validates a stream incrementally, stages output beside the destination, and publishes it using an exclusive hard link only after a complete end marker. A truncated capture leaves the raw file for diagnosis. On filesystems without hard-link support use a local filesystem that supports hard links for conversion. No incomplete CSV is published.

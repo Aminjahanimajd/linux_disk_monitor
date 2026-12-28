@@ -1,7 +1,9 @@
 """Bounded JSONL sampling for Linux, including Raspberry Pi OS."""
 
 import argparse
+import hashlib
 import json
+import math
 import shutil
 import subprocess
 import time
@@ -44,14 +46,17 @@ def direct_rss(root, group):
 def snapshot(root=Path("/"), interface="wlan0", group=None):
     proc = root / "proc"
     sys = root / "sys"
-    cpu = list(map(int, (proc / "stat").read_text().splitlines()[0].split()[1:9]))
+    stat_lines = (proc / "stat").read_text().splitlines()
+    cpu = list(map(int, stat_lines[0].split()[1:9]))
     mem = {
         line.split(":")[0]: int(line.split()[1])
         for line in (proc / "meminfo").read_text().splitlines()
         if "kB" in line
     }
     net = sys / "class/net" / interface / "statistics"
+    boot = read(proc / "sys/kernel/random/boot_id")
     values = {
+        "boot": hashlib.sha256(boot.encode()).hexdigest()[:16] if boot else None,
         "ticks": sum(cpu),
         "idle": sum(cpu[3:5]),
         "available_kib": mem.get("MemAvailable"),
@@ -78,6 +83,8 @@ def snapshot(root=Path("/"), interface="wlan0", group=None):
 
 
 def delta(a, b):
+    if a.get("boot") != b.get("boot"):
+        return None
     total = b["ticks"] - a["ticks"]
     idle = b["idle"] - a["idle"]
     return (
@@ -120,14 +127,17 @@ def main():
         p.error("invalid interface")
     old = None
     flags = throttle()
-    start = due = time.monotonic()
-    while due < start + args.seconds:
+    scheduled = math.ceil(args.seconds / args.period)
+    slot = 0
+    start = time.monotonic()
+    while slot < scheduled:
+        due = start + slot * args.period
         time.sleep(max(0, due - time.monotonic()))
         now = time.monotonic()
         if now >= start + args.seconds:
             break
         row = snapshot(interface=args.interface, group=args.group)
-        missed = int((now - due) / args.period)
+        missed = min(scheduled - slot - 1, int((now - due) / args.period))
         row.update(
             utc_ns=time.time_ns(),
             elapsed_s=now - start,
@@ -139,10 +149,15 @@ def main():
             row["initial_throttle"] = flags
         print(json.dumps(row), flush=True)
         old = row
-        due += (1 + missed) * args.period
+        slot += 1 + missed
     print(
         json.dumps(
-            {"final_throttle": throttle(), "observer_cpu_s": time.process_time()}
+            {
+                "final_throttle": throttle(),
+                "observer_cpu_s": time.process_time(),
+                "scheduled": scheduled,
+                "missed_tail": scheduled - slot,
+            }
         )
     )
 

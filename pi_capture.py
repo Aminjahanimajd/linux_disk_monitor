@@ -4,18 +4,23 @@ import argparse
 import csv
 import json
 import math
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
 def validate(samples):
-    last = None
+    last = boot = None
     for row in samples:
         t = row["elapsed_s"]
         if not math.isfinite(t) or t < 0 or (last is not None and t <= last):
             raise ValueError("Non-monotonic sample clock")
+        if row.get("boot") is not None and last is not None and row["boot"] != boot:
+            raise ValueError("Mixed boot records")
+        boot = row.get("boot")
         last = t
         if row["cpu_pct"] is not None and not 0 <= row["cpu_pct"] <= 100:
             raise ValueError("Invalid CPU percentage")
@@ -25,16 +30,56 @@ def validate(samples):
         raise ValueError("Empty capture")
 
 
+def checked_rows(stream):
+    accounted = 0
+    last = None
+    for line in stream:
+        row = json.loads(line)
+        if "final_throttle" in row:
+            if "scheduled" in row:
+                tail = row.get("missed_tail")
+                if (
+                    type(row["scheduled"]) is not int
+                    or type(tail) is not int
+                    or tail < 0
+                    or accounted + tail != row["scheduled"]
+                ):
+                    raise ValueError("Incomplete interval accounting")
+            if last is None or next(stream, None) is not None:
+                raise ValueError("Invalid end marker")
+            return
+        if type(row["missed"]) is not int or row["missed"] < 0:
+            raise ValueError("Invalid missed count")
+        validate([last, row] if last else [row])
+        accounted += 1 + row["missed"]
+        last = row
+        yield row
+    raise ValueError("Missing end marker")
+
+
 def export(path):
-    rows = [json.loads(line) for line in path.read_text().splitlines()]
-    if not rows or "final_throttle" not in rows[-1]:
-        raise ValueError("Missing end marker")
-    rows.pop()
-    validate(rows)
-    with path.with_suffix(".csv").open("x", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
+    dest = path.with_suffix(".csv")
+    if dest.exists():
+        raise FileExistsError(dest)
+    tmp = None
+    try:
+        with (
+            path.open(encoding="utf8") as stream,
+            tempfile.NamedTemporaryFile(
+                mode="w", dir=path.parent, newline="", delete=False, encoding="utf8"
+            ) as out,
+        ):
+            tmp = Path(out.name)
+            writer = None
+            for row in checked_rows(stream):
+                if writer is None:
+                    writer = csv.DictWriter(out, fieldnames=list(row))
+                    writer.writeheader()
+                writer.writerow(row)
+        os.link(tmp, dest)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 def main():

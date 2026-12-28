@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import math
 from pathlib import Path
 from statistics import median
 
@@ -18,7 +19,11 @@ def read(folder, board):
     for r in rows:
         if any(int(r[k], 16) & 15 for k in ("before", "after")):
             raise ValueError("hardware warning")
-        if r["seconds"] < 10 or r["rate"] <= 0:
+        if (
+            not all(math.isfinite(r[k]) for k in ("rate", "seconds"))
+            or r["seconds"] < 10
+            or r["rate"] <= 0
+        ):
             raise ValueError("invalid workload")
         path = folder / f"sample-{r['rep']}-{r['period']}.jsonl"
         if path.stat().st_size != r["size"]:
@@ -26,10 +31,18 @@ def read(folder, board):
         if r["period"]:
             data = [json.loads(line) for line in path.read_text().splitlines()]
             last = data.pop()
+            expected_slots = math.ceil(11 / r["period"])
+            if (
+                "final_throttle" not in last
+                or last.get("scheduled", expected_slots) != expected_slots
+                or len(data) + r["missed"] != expected_slots
+            ):
+                raise ValueError("Invalid end marker or sample budget")
             if (
                 last["observer_cpu_s"] != r["observer_s"]
                 or len(data) != r["samples"]
-                or sum(x["missed"] for x in data) != r["missed"]
+                or sum(x["missed"] for x in data) + last.get("missed_tail", 0)
+                != r["missed"]
             ):
                 raise ValueError("sample mismatch")
             validate(data)
