@@ -32,3 +32,23 @@ Both Pi kernels exposed cgroup v2 CPU accounting but no memory controller. With 
 The sampler tracks integer schedule slots, reports total scheduled slots and missed tail slots in the final record, and disconnects CPU deltas across boot identities. A change in the boot token invalidates a continuous capture. Historical streams without slot totals remain readable. The 11-second benchmark report checks expected slot counts independently of the CSV.
 
 The CSV converter validates a stream incrementally, stages output beside the destination, and publishes it using an exclusive hard link only after a complete end marker. A truncated capture leaves the raw file for diagnosis. On filesystems without hard-link support use a local filesystem that supports hard links for conversion. No incomplete CSV is published.
+
+### On-device interruption check
+
+Both Pi 4 boards ran a 4-second capture at 100 ms per slot. Each normal capture had 40 samples and zero misses. A second capture on each board paused only the sampler process for about one second using SIGSTOP and SIGCONT. Each stream contained 31 samples and nine missed slots, accounting for all 40 scheduled slots without filling gaps with invented measurements.
+
+To repeat, use a fresh directory and run the following from the repository root on Linux. Scheduler timing can change the split. Check the slot total, including any missed tail reported by the final JSON record.
+
+```sh
+out=$(mktemp -d)
+python3 pi_capture.py "$out/normal.jsonl" --seconds 4 --period .1
+python3 pi_sampler.py --seconds 4 --period .1 > "$out/paused.jsonl" &
+pid=$!
+sleep 1
+kill -STOP "$pid"
+sleep 1
+kill -CONT "$pid"
+wait "$pid"
+python3 -c 'from pathlib import Path; from pi_capture import export; import sys; export(Path(sys.argv[1]))' "$out/paused.jsonl"
+tail -n 1 "$out/paused.jsonl"
+```

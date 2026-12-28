@@ -18,13 +18,17 @@ def validate(samples):
         t = row["elapsed_s"]
         if not math.isfinite(t) or t < 0 or (last is not None and t <= last):
             raise ValueError("Non-monotonic sample clock")
-        if row.get("boot") is not None and last is not None and row["boot"] != boot:
+        if last is not None and row.get("boot") != boot:
             raise ValueError("Mixed boot records")
         boot = row.get("boot")
         last = t
         if row["cpu_pct"] is not None and not 0 <= row["cpu_pct"] <= 100:
             raise ValueError("Invalid CPU percentage")
-        if row["missed"] < 0 or row["ticks"] < row["idle"]:
+        if any(
+            type(row[k]) is not int or row[k] < 0 for k in ("missed", "ticks", "idle")
+        ):
+            raise ValueError("Invalid counter type or sign")
+        if row["ticks"] < row["idle"]:
             raise ValueError("Invalid counters")
     if last is None:
         raise ValueError("Empty capture")
@@ -36,6 +40,8 @@ def checked_rows(stream):
     for line in stream:
         row = json.loads(line)
         if "final_throttle" in row:
+            if "elapsed_s" in row or ("scheduled" in row) != ("missed_tail" in row):
+                raise ValueError("Malformed end marker")
             if "scheduled" in row:
                 tail = row.get("missed_tail")
                 if (
@@ -48,8 +54,8 @@ def checked_rows(stream):
             if last is None or next(stream, None) is not None:
                 raise ValueError("Invalid end marker")
             return
-        if type(row["missed"]) is not int or row["missed"] < 0:
-            raise ValueError("Invalid missed count")
+        if last and set(last) - {"initial_throttle"} != set(row):
+            raise ValueError("Changed sample fields")
         validate([last, row] if last else [row])
         accounted += 1 + row["missed"]
         last = row
