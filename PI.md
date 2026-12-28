@@ -1,3 +1,8 @@
 ## Headless sampling
 On Linux run `python3 pi_sampler.py --seconds 60 --period 1 --interface wlan0 > samples.jsonl`. Pull the file via SSH after the test. Optional --group points to one cgroup v2 directory. One final summary record follows the samples. Interface bytes and observer CPU time are cumulative. Difference only within uninterrupted runs. CPU busy excludes idle and iowait. Missing counters are null. Check thermal zone 0 identity on each board. Initial and final firmware flags cannot date throttling events. Peak RSS is for the observer only.
 
+## Capture and reproduction
+
+For a computer with a trusted SSH config alias and key-based login, run `python pi_capture.py run.jsonl --host pi-a --seconds 60 --period 1`. The client streams pi_sampler.py through SSH to Python 3 on the device and preserves both the raw JSONL and a CSV export. Omit --host for local Linux sampling. Existing outputs are never overwritten. An interrupted or invalid stream remains available for diagnosis without a successful CSV export.
+
+To reproduce the paired workload, copy pi_sampler.py and pi_benchmark.py into a fresh directory on each Pi. From that directory run `python3 pi_benchmark.py > mon.log`. Keep other workload, power, network and cooling conditions fixed. Archive mon.log and all sample-*.jsonl files under separate a/ and b/ directories, then run `python pi_report.py collected/ summary.csv` from this repository. Validation rejects incomplete conditions, missing samples relative to the run record, counter errors and active firmware warnings. Review missed sampling deadlines separately. Use the same architecture and Python version before comparing costs.

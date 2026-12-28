@@ -1,5 +1,7 @@
 # Linux Hardware Monitor Pro
 
+[Headless Raspberry Pi sampling and observer overhead](PI.md)
+
 A professional Linux monitoring platform designed to combine operations reliability, high-quality visual telemetry, and practical daily usability.
 
 This project delivers two integrated products:
