@@ -52,3 +52,11 @@ wait "$pid"
 python3 -c 'from pathlib import Path; from pi_capture import export; import sys; export(Path(sys.argv[1]))' "$out/paused.jsonl"
 tail -n 1 "$out/paused.jsonl"
 ```
+
+## Reconnecting collection
+
+Run `python pi_watch.py evidence --host pi-a --segments 10 --seconds 60 --period 1 --retries 2` with a pinned SSH alias. Omit --host for local Linux sampling. Each attempt gets its own raw file. Only a complete segment receives a CSV. When SSH or conversion fails the collector records a gap and starts a fresh segment with bounded exponential delay. The requested count is a segment budget, not an exact wall-clock duration.
+
+The session's .events journal is flushed and synced at each transition. An attempt without a completion or gap is interrupted. A missing end event means the session did not finish normally. Review gaps even when retries succeed. The program exits nonzero for exhausted segments or insufficient disk reserve. It never removes existing evidence. The space check allows 16 MiB plus about 4 KiB per planned sample and cannot reserve space against other writers.
+
+Use sample_separation_ns as the wall-clock distance between the last and next samples on a known shared boot. It includes process startup and can reflect clock adjustments. A reboot, unknown boot or backward wall clock invalidates that comparison. Do not bridge CPU deltas across segment boundaries or interpolate missing readings.
