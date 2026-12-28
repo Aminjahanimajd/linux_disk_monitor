@@ -64,3 +64,7 @@ Use sample_separation_ns as the wall-clock distance between the last and next sa
 ### Live reconnect check
 
 In the [recorded trial](reconnect.csv) on a Pi 4, a test adapter ran the same sampler over SSH with three requested two-second segments at 100 ms per slot. The adapter closed the second attempt's SSH channel after receiving the first chunk. The collector retained that incomplete stream, logged a gap and started a new attempt on a fresh channel. All three completed segments contained 20 samples each. The observed distance between samples across the retry was 1.423 seconds, compared with 0.221 seconds at the next normal boundary. These are individual observations on a shared boot. This test interrupted a channel while keeping the SSH transport alive. The default CLI starts a separate SSH process per attempt.
+
+### Two-board repeat
+
+Both Pi 4 boards ran the same channel-interruption procedure concurrently. Each [sanitized event stream](two-board-reconnect.csv) shows three completed segments of 20 samples, one interrupted attempt and zero exhausted segments. The missing interval remains visible in each journal. Zero missed slots within the completed segments does not imply continuous coverage across the interrupted attempt. Raw streams and boot identifiers stayed local.
