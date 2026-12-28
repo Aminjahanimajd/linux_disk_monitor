@@ -1,0 +1,11 @@
+event,reason,samples,missed,continuity,sample_separation_ns,failed_segments
+start,,,,,,
+attempt,,,,,,
+complete,,20,0,first,,
+attempt,,,,,,
+gap,ConnectionAbortedError,,,,,
+attempt,,,,,,
+complete,,20,0,same_boot,1422671734,
+attempt,,,,,,
+complete,,20,0,same_boot,221029276,
+end,,,,,,0

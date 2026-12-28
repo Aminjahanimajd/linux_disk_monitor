@@ -1,5 +1,7 @@
 # Linux Hardware Monitor Pro
 
+[Reconnecting Raspberry Pi captures with pi_watch.py](PI.md#reconnecting-collection)
+
 [Headless Raspberry Pi sampling and observer overhead](PI.md)
 
 A professional Linux monitoring platform designed to combine operations reliability, high-quality visual telemetry, and practical daily usability.
